@@ -55,7 +55,7 @@ def test_live_youtube_search_follows_difficulty():
         "id": "abc",
         "snippet": {"title": "이차함수", "channelTitle": "채널", "thumbnails": {}},
     }]}
-    with mock.patch.object(youtube_service, "youtube", fake):
+    with mock.patch.object(youtube_service, "_youtube", fake):
         loop = asyncio.new_event_loop()
         try:
             hard = loop.run_until_complete(youtube_service.search_videos("이차함수", difficulty="hard"))
