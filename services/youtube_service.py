@@ -102,7 +102,7 @@ class YouTubeService:
                     "description": snippet.get("description", "")[:200],
                     "duration_seconds": self._parse_duration(content.get("duration", "")),
                     "view_count": int(stats.get("viewCount", 0)),
-                    "topic": topic or query,
+                    "topic": topic or query or "수학",
                     "grade": grade or "",
                     "difficulty": difficulty or "medium",
                 })
@@ -122,6 +122,9 @@ class YouTubeService:
         """
         words = [w for w in (grade, "수학", topic, query) if w]
         base = " ".join(dict.fromkeys(words))[:80]
+        # 주소가 500자를 넘으면 재생목록에 담지 못하므로 긴 검색어는 잘라 둔다
+        while len(youtube_search_url(f"{base} 개념 강의")) > 500:
+            base = base[:-1]
         variants = [("개념 강의", "easy"), ("문제 풀이", "medium"), ("심화 문제", "hard")]
         return [
             {
@@ -133,7 +136,7 @@ class YouTubeService:
                 "description": "유튜브 검색 결과 화면을 엽니다.",
                 "duration_seconds": 0,
                 "view_count": 0,
-                "topic": topic or query,
+                "topic": topic or query or "수학",
                 "grade": grade or "",
                 "difficulty": level,
             }
