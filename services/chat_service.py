@@ -101,7 +101,7 @@ class ChatService:
             '일차함수', '이차함수', '이차방정식', '연립방정식', '삼각비',
             '집합', '명제', '경우의 수', '지수', '로그', '극한',
         ]
-        for topic in topics:
+        for topic in sorted(topics, key=len, reverse=True):  # 일차함수가 함수보다 먼저
             if topic in text:
                 info['topic'] = topic
                 break
