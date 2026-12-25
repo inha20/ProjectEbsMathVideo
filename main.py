@@ -7,6 +7,7 @@ import os
 import sys
 import json
 import logging
+import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -49,20 +50,20 @@ async def lifespan(app: FastAPI):
     init_db()
     logger.info("✅ 데이터베이스 초기화 완료")
 
-    # 시드 데이터: 기본 사용자 생성
+    # 시드 데이터: 로그인할 수 없는 게스트 사용자 (화면이 1번 사용자를 사용)
     db = SessionLocal()
     try:
         if not db.query(User).first():
             import bcrypt
-            hashed = bcrypt.hashpw("1234".encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
-            demo_user = User(
-                username="demo_student",
+            hashed = bcrypt.hashpw(secrets.token_bytes(32), bcrypt.gensalt()).decode("utf-8")
+            guest = User(
+                username="guest",
                 password_hash=hashed,
                 grade="중2",
             )
-            db.add(demo_user)
+            db.add(guest)
             db.commit()
-            logger.info("✅ 데모 사용자 생성: demo_student / 1234")
+            logger.info("✅ 게스트 사용자 생성")
 
         # EBS 영상 데이터를 DB에도 시드
         if db.query(Video).count() == 0:

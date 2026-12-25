@@ -56,7 +56,6 @@ python main.py
 ### 4. 접속
 - **웹 UI**: http://localhost:8000
 - **API 문서 (Swagger)**: http://localhost:8000/docs
-- **데모 계정**: `demo_student` / `1234`
 
 ---
 
@@ -146,6 +145,9 @@ docker compose up -d --build
 접속: http://localhost:8000
 
 ### Kubernetes (minikube) + Argo CD
+> **이미지 공개 설정:** ghcr.io에 처음 게시한 패키지는 기본이 비공개라서 그대로 두면 Pod가 `ImagePullBackOff`가 됩니다.
+> GitHub 프로필 → Packages → `ebsmathvideo` → Package settings → Change visibility → **Public** 으로 바꾼 뒤 배포하세요.
+
 ```bash
 kubectl create namespace ebsmathvideo
 kubectl create secret generic ebsmathvideo-secret -n ebsmathvideo --from-literal=JWT_SECRET_KEY=<긴 임의 문자열>
