@@ -7,21 +7,26 @@
 // API 헬퍼
 // ──────────────────────────────────────
 const API = {
-    async post(url, data) {
-        const res = await fetch(url, {
+    async request(url, options = {}) {
+        const headers = { ...(options.headers || {}), ...(await authHeader()) };
+        const res = await fetch(url, { ...options, headers });
+        if (res.status === 401) showLogin();
+        if (res.status === 503) alert((await res.clone().json()).detail);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+    },
+    post(url, data) {
+        return this.request(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data),
         });
-        return res.json();
     },
-    async get(url) {
-        const res = await fetch(url);
-        return res.json();
+    get(url) {
+        return this.request(url);
     },
-    async delete(url) {
-        const res = await fetch(url, { method: 'DELETE' });
-        return res.json();
+    delete(url) {
+        return this.request(url, { method: 'DELETE' });
     },
 };
 
@@ -131,7 +136,7 @@ function appendBotMessage(reply, videos) {
     div.className = 'message bot';
 
     // JSON 블록 제거 (AI 응답에서)
-    let cleanReply = reply.replace(/```json[\s\S]*?```/g, '').trim();
+    let cleanReply = escapeHtml(reply.replace(/```json[\s\S]*?```/g, '').trim());
     // 줄바꿈 → <br>
     cleanReply = cleanReply.replace(/\n/g, '<br>');
     // **bold** 처리
@@ -328,7 +333,7 @@ function addToPlaylistPrompt(videoId) {
 // ──────────────────────────────────────
 async function loadDashboard() {
     try {
-        const data = await API.get('/api/videos/dashboard/1');
+        const data = await API.get('/api/videos/dashboard/me');
 
         document.getElementById('stat-watched').textContent = data.total_watched;
         document.getElementById('stat-completed').textContent = data.total_completed;

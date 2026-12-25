@@ -14,11 +14,18 @@ from schemas import UserCreate, UserLogin, UserResponse, TokenResponse
 from models import User
 from config import get_settings
 from database import get_db
+from core.cloud import firebase_project
 from core.exceptions import AuthenticationError
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/users/login")
 
 router = APIRouter(prefix="/api/users", tags=["사용자"])
+
+
+def password_login_enabled():
+    """Firebase를 쓰면 자체 아이디/비밀번호 가입·로그인은 끈다."""
+    if firebase_project():
+        raise HTTPException(status_code=404, detail="Firebase 로그인을 사용하세요")
 settings = get_settings()
 
 
@@ -40,9 +47,11 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-@router.post("/register", response_model=TokenResponse)
+@router.post("/register", response_model=TokenResponse, dependencies=[Depends(password_login_enabled)])
 async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     """회원가입"""
+    if user_data.username.startswith("fb:"):
+        raise HTTPException(status_code=400, detail="사용할 수 없는 이름입니다")
     existing = db.query(User).filter(User.username == user_data.username).first()
     if existing:
         raise HTTPException(
@@ -71,7 +80,7 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(password_login_enabled)])
 async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """로그인"""
     user = db.query(User).filter(User.username == form_data.username).first()

@@ -6,10 +6,11 @@ User, Video, Progress, Playlist, PlaylistVideo
 from datetime import datetime
 from sqlalchemy import (
     Column, Integer, String, Float, Boolean, DateTime,
-    ForeignKey, Text, Enum as SAEnum
+    ForeignKey, Text, Identity, Enum as SAEnum
 )
 from sqlalchemy.orm import relationship
 from database import Base
+from core.cloud import EmptyString, EmptyText
 import enum
 
 
@@ -44,7 +45,7 @@ class GradeLevel(str, enum.Enum):
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, Identity(), primary_key=True)
     username = Column(String(50), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     grade = Column(String(10), default="중1")
@@ -63,18 +64,18 @@ class User(Base):
 class Video(Base):
     __tablename__ = "videos"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, Identity(), primary_key=True)
     title = Column(String(200), nullable=False)
     url = Column(String(500), nullable=False)
-    thumbnail_url = Column(String(500), default="")
+    thumbnail_url = Column(EmptyString(500), default="")
     source = Column(String(20), default=VideoSource.EBS.value)  # youtube / ebs
     topic = Column(String(100), nullable=False)          # 대단원 (예: 함수)
-    subtopic = Column(String(100), default="")           # 소단원 (예: 일차함수)
+    subtopic = Column(EmptyString(100), default="")           # 소단원 (예: 일차함수)
     grade = Column(String(10), default="중1")             # 학년
     difficulty = Column(String(20), default=Difficulty.MEDIUM.value)
     duration_seconds = Column(Integer, default=0)
-    description = Column(Text, default="")
-    channel_name = Column(String(100), default="")
+    description = Column(EmptyText, default="")
+    channel_name = Column(EmptyString(100), default="")
     view_count = Column(Integer, default=0)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -90,7 +91,7 @@ class Video(Base):
 class Progress(Base):
     __tablename__ = "progress"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, Identity(), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     video_id = Column(Integer, ForeignKey("videos.id"), nullable=False, index=True)
     watched_seconds = Column(Integer, default=0)        # 시청 시간(초)
@@ -114,10 +115,10 @@ class Progress(Base):
 class Playlist(Base):
     __tablename__ = "playlists"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, Identity(), primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     name = Column(String(100), nullable=False)
-    description = Column(Text, default="")
+    description = Column(EmptyText, default="")
     is_public = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -135,7 +136,7 @@ class Playlist(Base):
 class PlaylistVideo(Base):
     __tablename__ = "playlist_videos"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, Identity(), primary_key=True)
     playlist_id = Column(Integer, ForeignKey("playlists.id"), nullable=False, index=True)
     video_id = Column(Integer, ForeignKey("videos.id"), nullable=False, index=True)
     position = Column(Integer, default=0)  # 재생 순서

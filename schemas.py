@@ -14,7 +14,7 @@ from datetime import datetime
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=2, max_length=50, examples=["student01"])
     password: str = Field(..., min_length=4, max_length=100)
-    grade: str = Field(default="중1", examples=["중1", "중2", "고1"])
+    grade: str = Field(default="중1", max_length=10, examples=["중1", "중2", "고1"])
 
 
 class UserLogin(BaseModel):
