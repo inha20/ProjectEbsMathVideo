@@ -133,3 +133,21 @@ def test_old_broken_addresses_are_replaced_on_start():
         db.commit()
     finally:
         db.close()
+
+
+def test_search_by_filters_only():
+    with new_student() as client:
+        res = client.post("/api/videos/search", json={"query": "", "grade": "중2", "difficulty": "easy", "max_results": 12})
+    assert res.status_code == 200
+    videos = res.json()["results"]
+    assert videos and all(v["grade"] == "중2" and v["difficulty"] == "easy" and v["topic"] for v in videos)
+
+
+def test_very_long_query_can_still_be_saved():
+    query = "중학교 2학년 일차함수의 그래프를 그리는 방법과 기울기 그리고 절편을 구하는 문제를 자세하게 알려주는 강의를 찾아주세요"
+    with new_student() as client:
+        video = client.post("/api/videos/search", json={"query": query, "source": "youtube"}).json()["results"][0]
+        playlist = client.post("/api/playlists/", json={"name": "긴 검색어"}).json()
+        added = client.post(f"/api/playlists/{playlist['id']}/videos", json={"video": video})
+    assert len(video["url"]) <= 500
+    assert added.status_code == 200 and added.json()["added"] is True

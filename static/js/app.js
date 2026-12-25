@@ -217,7 +217,13 @@ document.getElementById('search-query').addEventListener('keydown', e => {
 
 async function searchVideos() {
     const query = document.getElementById('search-query').value.trim();
-    if (!query) return;
+    const grade = document.getElementById('filter-grade').value;
+    const difficulty = document.getElementById('filter-difficulty').value;
+    if (!query && !grade && !difficulty) {
+        toast('검색어를 입력하거나 학년·난이도를 골라 주세요.');
+        document.getElementById('search-query').focus();
+        return;
+    }
 
     const grid = document.getElementById('search-results');
     grid.innerHTML = '<div class="empty-state"><span class="loading"></span><p>검색 중...</p></div>';
@@ -225,8 +231,8 @@ async function searchVideos() {
     try {
         const response = await API.post('/api/videos/search', {
             query: query,
-            grade: document.getElementById('filter-grade').value || null,
-            difficulty: document.getElementById('filter-difficulty').value || null,
+            grade: grade || null,
+            difficulty: difficulty || null,
             source: document.getElementById('filter-source').value || 'all',
             max_results: 12,
         });

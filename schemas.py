@@ -72,7 +72,7 @@ class VideoResponse(VideoBase):
 
 
 class VideoSearchRequest(BaseModel):
-    query: str = Field(..., min_length=1, examples=["중2 일차함수"])
+    query: str = Field(default="", examples=["중2 일차함수"])  # 비우면 학년·난이도만으로 찾는다
     grade: Optional[str] = None
     topic: Optional[str] = None
     difficulty: Optional[str] = None
