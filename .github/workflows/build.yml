@@ -89,9 +89,32 @@ jobs:
           pip install -r requirements.txt httpx
           python -m pytest -q
 
+  postgres-test:
+    needs: test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql+psycopg2://postgres:ci-only-password@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: PostgreSQL에서 테스트
+        run: |
+          pip install -r requirements.txt httpx
+          python -m pytest -q
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [deploy-check, oracle-test]
+    needs: [deploy-check, oracle-test, postgres-test]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -62,7 +62,7 @@ def test_firebase_login_separates_users():
         assert client.delete(url, headers=a).status_code == 200
 
 
-@pytest.mark.skipif(not os.getenv("ORACLE_DSN"), reason="오라클에서만 실행")
-def test_oracle_usage_query():
+@pytest.mark.skipif(quota_guard.engine.dialect.name == "sqlite", reason="서버 DB에서만 실행")
+def test_usage_query():
     with TestClient(app):
         assert quota_guard.used_bytes() > 0
