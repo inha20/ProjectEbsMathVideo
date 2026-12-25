@@ -206,7 +206,7 @@ main.py → routers/ → services/ → models.py + database.py
 
 ### Q3. OpenAI API 없이도 동작하나요?
 
-> **A**: 네. ChatService에 fallback 메서드를 구현했습니다. API 키가 없거나 API 오류 시 정규표현식 기반 휴리스틱 파싱으로 학년/단원/난이도를 추출합니다. 이는 Graceful Degradation 패턴으로, 외부 의존성 장애에도 핵심 기능을 유지합니다.
+> **A**: 네. ChatService에 fallback 메서드를 구현했습니다. AI 키는 사용자가 화면에서 직접 넣으며, 키가 없거나 API 오류가 나면 정규표현식 기반 휴리스틱 파싱으로 학년/단원/난이도를 추출하고 그 이유를 화면에 알려 줍니다. 이는 Graceful Degradation 패턴으로, 외부 의존성 장애에도 핵심 기능을 유지합니다.
 
 ### Q4. 취약 단원 분석 로직을 설명해주세요.
 

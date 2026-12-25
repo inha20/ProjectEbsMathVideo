@@ -87,6 +87,17 @@ async def lifespan(app: FastAPI):
                 db.add(video)
             db.commit()
             logger.info(f"✅ EBS 영상 시드 데이터 투입 완료 (100개)")
+
+        # 예전에 저장한, 열리지 않는 EBS 주소를 지금의 검색 링크로 바꾼다.
+        stale = db.query(Video).filter(Video.url.like("%onStepLsnView.ebs?courseId=%")).all()
+        if stale:
+            fresh = {v["title"]: v for v in await ebs_service.search_videos(max_results=999)}
+            for video in stale:
+                if video.title in fresh:
+                    video.url = fresh[video.title]["url"]
+                    video.duration_seconds = 0
+            db.commit()
+            logger.info("✅ 예전 영상 주소 %d개를 검색 링크로 바꿨습니다", len(stale))
     finally:
         db.close()
 

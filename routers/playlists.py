@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 from typing import List
 from schemas import PlaylistCreate, PlaylistAddVideo, PlaylistResponse, PlaylistDetailResponse, VideoResponse
 from services.playlist_service import playlist_service
+from services.video_service import get_or_create_video
 from database import get_db
 from core.auth import current_user
-from models import User
+from models import User, Video, PlaylistVideo
 
 router = APIRouter(prefix="/api/playlists", tags=["재생목록"])
 
@@ -90,10 +91,20 @@ async def add_video_to_playlist(
     """재생목록에 영상 추가"""
     if not playlist_service.get_playlist_detail(db, playlist_id, user_id=user.id):
         raise HTTPException(status_code=404, detail="재생목록을 찾을 수 없습니다")
-    pv = playlist_service.add_video_to_playlist(
-        db, playlist_id, data.video_id, data.position
-    )
-    return {"message": "영상이 추가되었습니다", "position": pv.position}
+    if data.video:
+        video_id = get_or_create_video(db, data.video).id
+    elif data.video_id and db.get(Video, data.video_id):
+        video_id = data.video_id
+    else:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다")
+
+    url = db.get(Video, video_id).url
+    if db.query(PlaylistVideo).join(Video, PlaylistVideo.video_id == Video.id).filter(
+        PlaylistVideo.playlist_id == playlist_id, Video.url == url
+    ).first():
+        return {"message": "이미 들어 있는 영상입니다", "added": False}
+    pv = playlist_service.add_video_to_playlist(db, playlist_id, video_id, data.position)
+    return {"message": "영상이 추가되었습니다", "added": True, "position": pv.position}
 
 
 @router.delete("/{playlist_id}/videos/{video_id}")

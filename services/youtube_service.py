@@ -5,6 +5,7 @@ youtube_service.py - YouTube Data API 연동 서비스
 
 from typing import List, Dict, Optional
 from config import get_settings
+from services.ebs_service import youtube_search_url
 
 settings = get_settings()
 
@@ -40,6 +41,7 @@ class YouTubeService:
         grade: Optional[str] = None,
         topic: Optional[str] = None,
         max_results: int = 10,
+        difficulty: Optional[str] = None,
     ) -> List[Dict]:
         """
         YouTube에서 수학 관련 영상을 검색한다.
@@ -48,7 +50,7 @@ class YouTubeService:
         - topic: 단원 (검색어에 추가)
         """
         if not self.youtube:
-            return self._get_demo_results(query, grade, topic)
+            return self._search_links(query, grade, topic, difficulty)[:max_results]
 
         # 검색어 조합
         search_query = f"수학 {query}"
@@ -57,6 +59,8 @@ class YouTubeService:
         if topic:
             search_query = f"{search_query} {topic}"
         search_query += " 강의"
+        # 고른 난이도는 검색어에 넣고, 결과에도 그 난이도를 붙인다
+        search_query += {"easy": " 기초 개념", "hard": " 심화"}.get(difficulty, "")
 
         try:
             # 검색 요청
@@ -100,52 +104,42 @@ class YouTubeService:
                     "view_count": int(stats.get("viewCount", 0)),
                     "topic": topic or query,
                     "grade": grade or "",
-                    "difficulty": "medium",
+                    "difficulty": difficulty or "medium",
                 })
 
             return results
 
         except Exception as e:
             print(f"[YouTubeService] API 오류: {e}")
-            return self._get_demo_results(query, grade, topic)
+            return self._search_links(query, grade, topic, difficulty)[:max_results]
 
-    def _get_demo_results(
-        self, query: str, grade: Optional[str] = None, topic: Optional[str] = None
+    def _search_links(
+        self, query: str, grade: Optional[str] = None, topic: Optional[str] = None,
+        difficulty: Optional[str] = None,
     ) -> List[Dict]:
         """
-        API 키 없을 때 데모용 샘플 결과를 반환한다.
+        API 키가 없거나 호출에 실패하면, 가짜 영상을 만들지 않고 유튜브 검색 결과로 가는 링크를 준다.
         """
-        grade_str = grade or "중2"
-        topic_str = topic or query or "수학"
-
-        demo_channels = [
-            ("수악중독", "https://www.youtube.com/@SuakJungDok"),
-            ("칸아카데미 코리아", "https://www.youtube.com/@KhanAcademyKorean"),
-            ("EBSi", "https://www.youtube.com/@ebsi"),
-            ("큰수학", "https://www.youtube.com/@bigmath"),
-            ("시대인재TV", "https://www.youtube.com/@sidaeinjaetv"),
-        ]
-
-        results = []
-        difficulties = ["easy", "medium", "hard"]
-        for i, (channel, _) in enumerate(demo_channels):
-            diff = difficulties[i % 3]
-            diff_kr = {"easy": "기초", "medium": "개념", "hard": "심화"}[diff]
-            results.append({
-                "title": f"[{grade_str}] {topic_str} {diff_kr} 완벽 정리 - {channel}",
-                "url": f"https://www.youtube.com/watch?v=demo_{i+1}",
+        words = [w for w in (grade, "수학", topic, query) if w]
+        base = " ".join(dict.fromkeys(words))[:80]
+        variants = [("개념 강의", "easy"), ("문제 풀이", "medium"), ("심화 문제", "hard")]
+        return [
+            {
+                "title": f"유튜브에서 찾기: {base} {label}",
+                "url": youtube_search_url(f"{base} {label}"),
                 "thumbnail_url": "",
                 "source": "youtube",
-                "channel_name": channel,
-                "description": f"{grade_str} {topic_str} {diff_kr} 수준 강의입니다.",
-                "duration_seconds": 600 + i * 300,
-                "view_count": (5 - i) * 10000,
-                "topic": topic_str,
-                "grade": grade_str,
-                "difficulty": diff,
-            })
-
-        return results
+                "channel_name": "유튜브 검색",
+                "description": "유튜브 검색 결과 화면을 엽니다.",
+                "duration_seconds": 0,
+                "view_count": 0,
+                "topic": topic or query,
+                "grade": grade or "",
+                "difficulty": level,
+            }
+            for label, level in variants
+            if difficulty in (None, "", level)
+        ]
 
 
 # 싱글턴 인스턴스

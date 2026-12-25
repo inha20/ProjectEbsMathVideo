@@ -11,7 +11,7 @@
 
 **https://inha20.github.io/ProjectEbsMathVideo/**
 
-이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 지금 배포본은 API 키 없이 데모 모드라 챗봇은 대체 응답이고 영상 목록은 샘플 데이터입니다. 접속이 없으면 서버가 꺼지므로, 위 주소는 대기 화면에서 서버를 깨운 뒤(보통 30초) 앱으로 넘겨 줍니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다. 배포 방법은 [ProjectWeatherCloth1의 Azure Container Apps 안내](https://github.com/inha20/ProjectWeatherCloth1#azure-container-apps)를 보세요.
+이메일로 계정을 만들고 로그인하면 사용할 수 있습니다. 본인 OpenAI 키를 넣으면 AI가 답하고, 없으면 정해진 규칙으로 답합니다. 강의 목록은 교육과정에 맞춘 예시라서, 누르면 유튜브 검색 결과가 열립니다. 접속이 없으면 서버가 꺼지므로, 위 주소는 대기 화면에서 서버를 깨운 뒤(보통 30초) 앱으로 넘겨 줍니다. 학생 크레딧으로 운영해서 예고 없이 중단될 수 있습니다. 배포 방법은 [ProjectWeatherCloth1의 Azure Container Apps 안내](https://github.com/inha20/ProjectWeatherCloth1#azure-container-apps)를 보세요.
 
 ---
 
@@ -19,12 +19,12 @@
 
 | 기능 | 설명 |
 |---|---|
-| 🤖 **AI 학습 도우미** | OpenAI 기반 챗봇이 대화를 통해 학년/단원/난이도를 파악하여 맞춤 영상 추천 |
+| 🤖 **AI 학습 도우미** | 대화에서 학년/단원/난이도를 파악해 영상 추천. 내 OpenAI 키를 넣으면 AI가 답함 |
 | 🔍 **통합 영상 검색** | EBS + YouTube에서 수학 강의를 학년/난이도별로 검색 |
 | 📋 **재생목록 관리** | 개인 재생목록 생성/편집/삭제 (CRUD) |
-| 📊 **학습 대시보드** | 시청 기록, 진도율, 퀴즈 점수, 취약 단원 분석 |
+| 📊 **학습 대시보드** | 열어본 영상, '이해했어요/애매해요/어려워요' 표시로 더 연습할 단원 분석 |
 | 🎯 **추천 엔진** | Rule-based + Score-based 하이브리드 추천 |
-| 📌 **이어보기** | 시청 중단 위치 저장 및 이어보기 |
+| 📌 **이어보기** | 시청 위치 저장 API (화면에는 아직 없음) |
 
 ---
 
@@ -35,7 +35,7 @@
 | Backend | Python 3.11+ / FastAPI / SQLAlchemy |
 | Frontend | HTML5 + CSS3 + Vanilla JavaScript |
 | Database | SQLite (dev) → PostgreSQL (prod) |
-| AI | OpenAI GPT-3.5 Turbo |
+| AI | OpenAI (기본 모델 `gpt-6-luna`), 키는 사용자가 화면에서 입력 |
 | Video API | YouTube Data API v3 |
 | Auth | JWT (python-jose + bcrypt) |
 
@@ -51,10 +51,18 @@ pip install -r requirements.txt
 ### 2. 환경 변수 설정
 ```bash
 cp .env.example .env
-# .env 파일을 열어 API 키를 입력하세요
+# 필요하면 .env 파일을 고치세요 (API 키는 없어도 됩니다)
 ```
 
-> ⚠️ API 키가 없어도 데모 모드로 동작합니다 (Fallback 챗봇 + 샘플 영상 데이터)
+> API 키가 없어도 동작합니다. 챗봇은 정해진 규칙으로 답하고, 영상은 유튜브 검색 결과로 연결합니다.
+
+### AI 키 (선택)
+로그인·가입 창이나 왼쪽의 **AI 키** 버튼에 본인 OpenAI 키(`sk-...`)를 넣으면 AI가 답합니다.
+- 키는 그 브라우저에만 저장합니다. '이 컴퓨터에 기억하기'를 끄면 탭을 닫을 때 지워집니다.
+- 질문을 보낼 때만 서버를 거쳐 OpenAI로 전달하며, 서버는 키를 저장하거나 로그에 남기지 않습니다.
+- 쓴 만큼 키 주인의 OpenAI 계정에 요금이 청구됩니다 (선불 크레딧 필요).
+- 중·고등학생 대상이라 시스템 안내문에 안전 수칙을 넣었습니다. 만 14세 미만은 보호자와 함께 쓰세요.
+- Gemini API는 18세 미만이 쓸 수 있는 서비스에서의 사용을 약관으로 금지해 지원하지 않습니다.
 
 ### 3. 서버 실행
 ```bash
@@ -77,7 +85,8 @@ ProjectEbsMathVideo/
 ├── models.py                # ORM 모델 (User, Video, Progress, Playlist)
 ├── schemas.py               # Pydantic 스키마
 ├── services/
-│   ├── chat_service.py      # AI 챗봇 (OpenAI + Fallback)
+│   ├── chat_service.py      # AI 챗봇 (OpenAI + 규칙)
+│   ├── video_service.py     # 화면의 영상을 DB에 연결
 │   ├── youtube_service.py   # YouTube API 연동
 │   ├── ebs_service.py       # EBS 영상 데이터 관리
 │   ├── recommendation_service.py  # 추천 엔진
@@ -91,11 +100,11 @@ ProjectEbsMathVideo/
 │   └── index.html           # 메인 페이지
 ├── static/
 │   ├── css/style.css        # 프리미엄 다크 테마
-│   └── js/app.js            # 프론트엔드 로직
+│   └── js/                  # app.js(화면), auth.js(로그인), aikey.js(AI 키)
 ├── data/
 │   └── ebs_math_videos.json # EBS 영상 시드 데이터
 ├── tests/
-│   └── test_recommendation.py  # 추천 엔진 테스트
+│   └── test_*.py            # 추천·AI 채팅·영상 기능 테스트
 ├── docs/
 │   ├── analysis.md          # 프로젝트 분석 보고서 (11개 섹션)
 │   ├── architecture.md      # 시스템 아키텍처

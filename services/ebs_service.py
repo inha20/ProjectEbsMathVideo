@@ -6,9 +6,15 @@ ebs_service.py - EBS 수학 영상 관리 서비스
 import json
 import os
 from typing import List, Dict, Optional
+from urllib.parse import quote_plus
 from config import get_settings
 
 settings = get_settings()
+
+
+def youtube_search_url(words: str) -> str:
+    """영상 하나를 지정할 수 없을 때는 검색 결과 화면으로 보낸다."""
+    return "https://www.youtube.com/results?search_query=" + quote_plus(words)
 
 
 class EBSService:
@@ -112,14 +118,14 @@ class EBSService:
                         videos.append({
                             "id": video_id,
                             "title": f"[EBS {grade}] {topic} - {subtopic} ({diff_name})",
-                            "url": f"https://www.ebsi.co.kr/ebs/lms/player/onStepLsnView.ebs?courseId=S{video_id:04d}",
+                            "url": youtube_search_url(f"EBS {grade} 수학 {subtopic} {diff_name}"),
                             "thumbnail_url": "",
                             "source": "ebs",
                             "topic": topic,
                             "subtopic": subtopic,
                             "grade": grade,
                             "difficulty": diff,
-                            "duration_seconds": 900 + (video_id % 5) * 300,
+                            "duration_seconds": 0,  # 검색 링크라 길이를 알 수 없다
                             "description": f"EBS {grade} {topic} {subtopic} {diff_name} 강의",
                             "channel_name": "EBSi",
                             "view_count": 1000 + video_id * 50,
@@ -153,13 +159,16 @@ class EBSService:
         if difficulty:
             results = [v for v in results if v.get("difficulty") == difficulty]
         if query:
-            query_lower = query.lower()
+            # "중2 일차함수"처럼 여러 단어면 모든 단어가 들어간 강의를 찾는다.
+            words = query.lower().split()
             results = [
                 v for v in results
-                if query_lower in v.get("title", "").lower()
-                or query_lower in v.get("topic", "").lower()
-                or query_lower in v.get("subtopic", "").lower()
-                or query_lower in v.get("description", "").lower()
+                if all(
+                    word in " ".join(
+                        v.get(field, "") for field in ("title", "topic", "subtopic", "description")
+                    ).lower()
+                    for word in words
+                )
             ]
 
         # 조회수 기준 정렬
