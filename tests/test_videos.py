@@ -11,6 +11,7 @@ from database import SessionLocal
 from main import app
 from models import Video
 from services.ebs_service import ebs_service
+from services.youtube_service import youtube_service
 
 
 @contextmanager
@@ -45,6 +46,23 @@ def test_search_with_two_words_and_youtube_results():
     assert "ebs" in sources and "youtube" in sources and len(sources) <= 12
     for video in res["results"]:
         assert "demo_" not in video["url"]
+
+
+def test_live_youtube_search_follows_difficulty():
+    fake = mock.MagicMock()
+    fake.search().list().execute.return_value = {"items": [{"id": {"videoId": "abc"}}]}
+    fake.videos().list().execute.return_value = {"items": [{
+        "id": "abc",
+        "snippet": {"title": "이차함수", "channelTitle": "채널", "thumbnails": {}},
+    }]}
+    with mock.patch.object(youtube_service, "youtube", fake):
+        loop = asyncio.new_event_loop()
+        try:
+            hard = loop.run_until_complete(youtube_service.search_videos("이차함수", difficulty="hard"))
+        finally:
+            loop.close()
+    assert hard[0]["difficulty"] == "hard"
+    assert "심화" in fake.search().list.call_args.kwargs["q"]
 
 
 def test_add_search_result_to_playlist():

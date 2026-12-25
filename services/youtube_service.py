@@ -59,6 +59,8 @@ class YouTubeService:
         if topic:
             search_query = f"{search_query} {topic}"
         search_query += " 강의"
+        # 고른 난이도는 검색어에 넣고, 결과에도 그 난이도를 붙인다
+        search_query += {"easy": " 기초 개념", "hard": " 심화"}.get(difficulty, "")
 
         try:
             # 검색 요청
@@ -102,7 +104,7 @@ class YouTubeService:
                     "view_count": int(stats.get("viewCount", 0)),
                     "topic": topic or query,
                     "grade": grade or "",
-                    "difficulty": "medium",
+                    "difficulty": difficulty or "medium",
                 })
 
             return results
