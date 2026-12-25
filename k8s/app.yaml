@@ -28,7 +28,7 @@ spec:
           persistentVolumeClaim: {claimName: app-data}
       containers:
         - name: app
-          image: ghcr.io/inha20/ebsmathvideo:64b8d36
+          image: ghcr.io/inha20/ebsmathvideo:11c8963
           ports:
             - containerPort: 8000
           envFrom:
