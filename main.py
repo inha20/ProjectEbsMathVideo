@@ -150,7 +150,7 @@ app.include_router(users.router)
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     """메인 페이지 렌더링"""
-    return templates.TemplateResponse(request=request, name="index.html")
+    return templates.TemplateResponse("index.html", {"request": request})
 
 
 @app.get("/health")
