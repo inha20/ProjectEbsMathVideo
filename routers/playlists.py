@@ -8,17 +8,19 @@ from typing import List
 from schemas import PlaylistCreate, PlaylistAddVideo, PlaylistResponse, PlaylistDetailResponse, VideoResponse
 from services.playlist_service import playlist_service
 from database import get_db
+from core.auth import current_user
+from models import User
 
 router = APIRouter(prefix="/api/playlists", tags=["재생목록"])
 
 
 @router.post("/", response_model=PlaylistResponse)
 async def create_playlist(
-    data: PlaylistCreate, db: Session = Depends(get_db)
+    data: PlaylistCreate, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     """새 재생목록 생성"""
     playlist = playlist_service.create_playlist(
-        db, user_id=1, name=data.name, description=data.description  # TODO: 인증 연동
+        db, user_id=user.id, name=data.name, description=data.description
     )
     video_count = playlist_service.get_playlist_video_count(db, playlist.id)
     return PlaylistResponse(
@@ -32,9 +34,9 @@ async def create_playlist(
 
 
 @router.get("/", response_model=List[PlaylistResponse])
-async def get_playlists(db: Session = Depends(get_db)):
+async def get_playlists(db: Session = Depends(get_db), user: User = Depends(current_user)):
     """내 재생목록 전체 조회"""
-    playlists = playlist_service.get_user_playlists(db, user_id=1)
+    playlists = playlist_service.get_user_playlists(db, user_id=user.id)
     result = []
     for p in playlists:
         video_count = playlist_service.get_playlist_video_count(db, p.id)
@@ -50,9 +52,9 @@ async def get_playlists(db: Session = Depends(get_db)):
 
 
 @router.get("/{playlist_id}")
-async def get_playlist_detail(playlist_id: int, db: Session = Depends(get_db)):
+async def get_playlist_detail(playlist_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """재생목록 상세 조회 (영상 목록 포함)"""
-    playlist = playlist_service.get_playlist_detail(db, playlist_id, user_id=1)
+    playlist = playlist_service.get_playlist_detail(db, playlist_id, user_id=user.id)
     if not playlist:
         raise HTTPException(status_code=404, detail="재생목록을 찾을 수 없습니다")
 
@@ -83,9 +85,11 @@ async def get_playlist_detail(playlist_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{playlist_id}/videos")
 async def add_video_to_playlist(
-    playlist_id: int, data: PlaylistAddVideo, db: Session = Depends(get_db)
+    playlist_id: int, data: PlaylistAddVideo, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     """재생목록에 영상 추가"""
+    if not playlist_service.get_playlist_detail(db, playlist_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="재생목록을 찾을 수 없습니다")
     pv = playlist_service.add_video_to_playlist(
         db, playlist_id, data.video_id, data.position
     )
@@ -94,9 +98,11 @@ async def add_video_to_playlist(
 
 @router.delete("/{playlist_id}/videos/{video_id}")
 async def remove_video_from_playlist(
-    playlist_id: int, video_id: int, db: Session = Depends(get_db)
+    playlist_id: int, video_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     """재생목록에서 영상 제거"""
+    if not playlist_service.get_playlist_detail(db, playlist_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="재생목록을 찾을 수 없습니다")
     success = playlist_service.remove_video_from_playlist(db, playlist_id, video_id)
     if not success:
         raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다")
@@ -104,9 +110,9 @@ async def remove_video_from_playlist(
 
 
 @router.delete("/{playlist_id}")
-async def delete_playlist(playlist_id: int, db: Session = Depends(get_db)):
+async def delete_playlist(playlist_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """재생목록 삭제"""
-    success = playlist_service.delete_playlist(db, playlist_id, user_id=1)
+    success = playlist_service.delete_playlist(db, playlist_id, user_id=user.id)
     if not success:
         raise HTTPException(status_code=404, detail="재생목록을 찾을 수 없습니다")
     return {"message": "재생목록이 삭제되었습니다"}

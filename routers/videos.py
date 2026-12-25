@@ -15,6 +15,8 @@ from services.youtube_service import youtube_service
 from services.recommendation_service import recommendation_service
 from models import Video, Progress, User
 from database import get_db
+from core.auth import current_user
+from core.cloud import firebase_project
 
 router = APIRouter(prefix="/api/videos", tags=["영상"])
 
@@ -64,14 +66,14 @@ async def get_topics(grade: Optional[str] = Query(None, examples=["중2"])):
 
 @router.post("/recommendations")
 async def get_recommendations(
-    request: RecommendationRequest, db: Session = Depends(get_db)
+    request: RecommendationRequest, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     """
     맞춤 추천 결과 반환 (이어보기 + 취약단원 + 규칙기반)
     """
     result = await recommendation_service.get_recommendations(
         db=db,
-        user_id=request.user_id,
+        user_id=user.id if firebase_project() else request.user_id,
         grade=request.grade,
         topic=request.topic,
         difficulty=request.difficulty,
@@ -81,14 +83,16 @@ async def get_recommendations(
 
 
 @router.post("/progress")
-async def save_progress(progress_data: ProgressCreate, db: Session = Depends(get_db)):
+async def save_progress(
+    progress_data: ProgressCreate, db: Session = Depends(get_db), user: User = Depends(current_user)
+):
     """
     학습 진도 저장 (시청 기록, 퀴즈 점수)
     """
     # 기존 진도 확인
     existing = (
         db.query(Progress)
-        .filter(Progress.user_id == 1, Progress.video_id == progress_data.video_id)  # TODO: 인증 연동
+        .filter(Progress.user_id == user.id, Progress.video_id == progress_data.video_id)
         .first()
     )
 
@@ -107,7 +111,7 @@ async def save_progress(progress_data: ProgressCreate, db: Session = Depends(get
     else:
         # 신규 생성
         new_progress = Progress(
-            user_id=1,  # TODO: 인증 연동
+            user_id=user.id,
             video_id=progress_data.video_id,
             watched_seconds=progress_data.watched_seconds,
             watch_percentage=progress_data.watch_percentage,
@@ -121,12 +125,23 @@ async def save_progress(progress_data: ProgressCreate, db: Session = Depends(get
         return {"message": "진도 저장 완료", "progress_id": new_progress.id}
 
 
+@router.get("/dashboard/me")
+async def get_my_dashboard(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """내 학습 대시보드"""
+    return await get_dashboard(user.id, db, user)
+
+
 @router.get("/dashboard/{user_id}")
-async def get_dashboard(user_id: int, db: Session = Depends(get_db)):
+async def get_dashboard(
+    user_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)
+):
     """
     사용자 학습 대시보드 (통계 + 취약단원 + 최근 시청)
     """
     from sqlalchemy import func
+
+    if firebase_project() and user_id != me.id:
+        raise HTTPException(status_code=403, detail="본인 기록만 볼 수 있습니다")
 
     user = db.query(User).filter(User.id == user_id).first()
     if not user:

@@ -10,7 +10,8 @@ import logging
 import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,7 +19,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from core.exceptions import BaseBusinessException
 
 from config import get_settings
-from database import init_db, SessionLocal
+from database import init_db, SessionLocal, quota_guard
+from core.auth import current_user
+from core.cloud import BLOCKED_MESSAGE, firebase_project
 from models import User, Video
 from services.ebs_service import ebs_service
 
@@ -115,6 +118,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def block_when_db_full(request: Request, call_next):
+    # /health는 쿠버네티스 상태 확인용이라 막지 않는다.
+    path = request.url.path
+    if path != "/health" and not path.startswith("/static") and await run_in_threadpool(quota_guard.blocked):
+        return JSONResponse(status_code=503, content={"detail": BLOCKED_MESSAGE})
+    return await call_next(request)
+
+
 @app.exception_handler(BaseBusinessException)
 async def business_exception_handler(request: Request, exc: BaseBusinessException):
     return JSONResponse(
@@ -139,9 +151,9 @@ templates = Jinja2Templates(directory=templates_dir)
 # ──────────────────────────────────────
 from routers import chat, videos, playlists, users
 
-app.include_router(chat.router)
-app.include_router(videos.router)
-app.include_router(playlists.router)
+app.include_router(chat.router, dependencies=[Depends(current_user)])
+app.include_router(videos.router, dependencies=[Depends(current_user)])
+app.include_router(playlists.router, dependencies=[Depends(current_user)])
 app.include_router(users.router)
 
 
@@ -152,6 +164,13 @@ app.include_router(users.router)
 async def index(request: Request):
     """메인 페이지 렌더링"""
     return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.get("/api/auth-config")
+async def auth_config():
+    """화면에서 Firebase 로그인을 쓸지 알려준다. 웹 API 키는 공개용 값이다."""
+    key = os.getenv("FIREBASE_WEB_API_KEY", "") if firebase_project() else ""
+    return {"apiKey": key}
 
 
 @app.get("/health")

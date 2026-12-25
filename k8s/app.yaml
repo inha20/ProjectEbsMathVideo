@@ -33,6 +33,8 @@ spec:
             - containerPort: 8000
           envFrom:
             - secretRef: {name: ebsmathvideo-secret}
+            - secretRef: {name: oracle-secret, optional: true}
+            - configMapRef: {name: firebase-config, optional: true}
           volumeMounts:
             - {name: data, mountPath: /data}
           resources:

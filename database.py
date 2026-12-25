@@ -3,17 +3,14 @@ database.py - SQLAlchemy 데이터베이스 설정
 세션 관리, 엔진 생성, 의존성 주입
 """
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from config import get_settings
+from core.cloud import QuotaGuard, make_engine
 
 settings = get_settings()
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    connect_args={"check_same_thread": False},  # SQLite 전용
-    echo=settings.DEBUG,
-)
+engine = make_engine(settings.DATABASE_URL, echo=settings.DEBUG)
+quota_guard = QuotaGuard(engine)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
