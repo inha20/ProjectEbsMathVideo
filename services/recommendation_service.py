@@ -52,7 +52,10 @@ class RecommendationService:
                 query=query, grade=grade, max_results=remaining
             )
             for v in yt_results:
-                v["reason"] = f"YouTube에서 '{query}' 관련 인기 강의"
+                v["reason"] = (
+                    "눌러서 유튜브 검색 결과 보기" if "search_query=" in v["url"]
+                    else f"YouTube에서 '{query}' 관련 인기 강의"
+                )
             results.extend(yt_results)
 
         return results[:limit]

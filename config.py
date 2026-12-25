@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
 
     # === AI Chat ===
-    OPENAI_MODEL: str = "gpt-3.5-turbo"
+    OPENAI_MODEL: str = "gpt-6-luna"
     MAX_CHAT_HISTORY: int = 20
 
     # === YouTube ===

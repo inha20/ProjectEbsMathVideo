@@ -172,6 +172,39 @@ body {
     color: var(--text-primary);
 }
 
+/* AI 키 버튼: 화면 전환이 아니라 창을 연다 */
+.side-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: auto;
+    padding: 12px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-family);
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+}
+
+.side-btn:hover {
+    background: rgba(102, 126, 234, 0.08);
+    color: var(--text-primary);
+}
+
+.side-btn small {
+    margin-left: 4px;
+    color: var(--text-muted);
+}
+
+.side-btn + .support-link {
+    margin-top: 0;
+}
+
 .nav-icon {
     font-size: 18px;
     width: 24px;
@@ -187,6 +220,7 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
+    cursor: pointer;
 }
 
 .user-avatar {
@@ -359,6 +393,9 @@ body {
 
 .rec-video-meta {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    white-space: nowrap;
     gap: 8px;
     font-size: 11px;
     color: var(--text-muted);
@@ -380,6 +417,7 @@ body {
 
 #chat-input {
     flex: 1;
+    min-width: 0; /* 좁은 화면에서 전송 버튼이 밀려나지 않게 */
     background: var(--bg-input);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -803,6 +841,8 @@ body {
     border-radius: var(--radius-lg);
     width: 90%;
     max-width: 480px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
     padding: 24px;
     animation: modalSlide 0.3s ease;
 }
@@ -879,6 +919,152 @@ body {
     gap: 10px;
 }
 
+.modal-body label.check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+}
+
+.modal-body label.check input {
+    width: auto;
+}
+
+.key-help {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.key-help ul {
+    padding-left: 18px;
+}
+
+.key-status {
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.form-error {
+    margin-top: 8px;
+    color: var(--danger);
+    font-size: 13px;
+}
+
+.btn-secondary:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* AI 답변 표시와 안내 */
+.mode-badge {
+    display: inline-block;
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.message-content .notice {
+    font-size: 12px;
+    color: var(--warning);
+}
+
+.mode-line {
+    font-size: 12px;
+}
+
+.mini-btn {
+    border: 1px solid var(--border-active);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: var(--radius-sm);
+    padding: 2px 10px;
+    font-family: var(--font-family);
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.mini-btn:hover {
+    color: var(--text-primary);
+}
+
+.video-rate {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: default;
+}
+
+.video-rate button {
+    border: 1px solid var(--border-active);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-family: var(--font-family);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.pick-item {
+    display: block;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 12px 14px;
+    text-align: left;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.detail-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+}
+
+.detail-name {
+    flex: 1;
+    min-width: 180px;
+    font-size: 13px;
+}
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    padding: 10px 18px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-active);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 1100;
+}
+
+.toast.show {
+    opacity: 1;
+}
+
 /* ========================================
    LOADING SPINNER
    ======================================== */
@@ -906,8 +1092,21 @@ body {
 
     .sidebar .logo-text,
     .sidebar .nav-btn span:not(.nav-icon),
-    .sidebar .user-info div,
-    .sidebar-footer { display: none; }
+    .sidebar .user-info div { display: none; }
+
+    /* 휴대폰에서도 로그아웃할 수 있게 사람 모양만 남긴다 */
+    .sidebar-footer { padding: 8px 0; }
+    .user-info { justify-content: center; }
+
+    .chat-input-area {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .chat-input-area .btn-primary {
+        padding: 12px 16px;
+        white-space: nowrap;
+    }
 
     .sidebar-nav { padding: 12px 8px; }
 
@@ -917,7 +1116,13 @@ body {
         padding: 12px;
     }
 
-    .sidebar .support-link span:not(.nav-icon) { display: none; }
+    .sidebar .support-link span:not(.nav-icon),
+    .sidebar .side-btn span:not(.nav-icon) { display: none; }
+
+    .side-btn {
+        justify-content: center;
+        padding: 12px;
+    }
 
     .main-content {
         margin-left: 60px;

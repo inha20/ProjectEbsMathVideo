@@ -72,7 +72,7 @@
 | Backend | Python 3.11+ / FastAPI |
 | ORM | SQLAlchemy 2.0 |
 | Database | SQLite (dev) → PostgreSQL (prod) |
-| AI | OpenAI GPT-3.5 |
+| AI | OpenAI gpt-6-luna (사용자 키) |
 | Video API | YouTube Data API v3 |
 | Auth | JWT (python-jose) |
 | Password | bcrypt (passlib) |

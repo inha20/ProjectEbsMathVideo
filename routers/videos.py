@@ -13,6 +13,7 @@ from schemas import (
 from services.ebs_service import ebs_service
 from services.youtube_service import youtube_service
 from services.recommendation_service import recommendation_service
+from services.video_service import get_or_create_video
 from models import Video, Progress, User
 from database import get_db
 from core.auth import current_user
@@ -26,7 +27,7 @@ async def search_videos(request: VideoSearchRequest, db: Session = Depends(get_d
     """
     통합 영상 검색 (EBS + YouTube)
     """
-    all_results = []
+    ebs_results, yt_results = [], []
 
     source = request.source or "all"
 
@@ -39,7 +40,6 @@ async def search_videos(request: VideoSearchRequest, db: Session = Depends(get_d
             difficulty=request.difficulty,
             max_results=request.max_results,
         )
-        all_results.extend(ebs_results)
 
     # YouTube 검색
     if source in ("all", "youtube"):
@@ -47,13 +47,18 @@ async def search_videos(request: VideoSearchRequest, db: Session = Depends(get_d
             query=request.query,
             grade=request.grade,
             topic=request.topic,
+            difficulty=request.difficulty,
             max_results=request.max_results,
         )
-        all_results.extend(yt_results)
+
+    # EBS가 자리를 다 채워도 유튜브 결과가 몇 개는 보이게 자리를 남긴다.
+    keep = request.max_results
+    yt_share = min(len(yt_results), max(keep // 4, keep - len(ebs_results)))
+    all_results = ebs_results[: keep - yt_share] + yt_results[:yt_share]
 
     return {
         "total": len(all_results),
-        "results": all_results[:request.max_results],
+        "results": all_results,
     }
 
 
@@ -87,12 +92,19 @@ async def save_progress(
     progress_data: ProgressCreate, db: Session = Depends(get_db), user: User = Depends(current_user)
 ):
     """
-    학습 진도 저장 (시청 기록, 퀴즈 점수)
+    학습 진도 저장 (영상 열기, 이해도 표시)
     """
+    if progress_data.video:
+        video_id = get_or_create_video(db, progress_data.video).id
+    elif progress_data.video_id and db.get(Video, progress_data.video_id):
+        video_id = progress_data.video_id
+    else:
+        raise HTTPException(status_code=404, detail="영상을 찾을 수 없습니다")
+
     # 기존 진도 확인
     existing = (
         db.query(Progress)
-        .filter(Progress.user_id == user.id, Progress.video_id == progress_data.video_id)
+        .filter(Progress.user_id == user.id, Progress.video_id == video_id)
         .first()
     )
 
@@ -102,7 +114,8 @@ async def save_progress(
         existing.watch_percentage = max(existing.watch_percentage, progress_data.watch_percentage)
         existing.completed = existing.completed or progress_data.completed
         existing.last_position = progress_data.last_position
-        existing.watch_count += 1
+        if progress_data.quiz_score is None:  # 이해도만 표시한 것은 다시 본 것이 아니다
+            existing.watch_count += 1
         if progress_data.quiz_score is not None:
             existing.quiz_score = progress_data.quiz_score
         db.commit()
@@ -112,7 +125,7 @@ async def save_progress(
         # 신규 생성
         new_progress = Progress(
             user_id=user.id,
-            video_id=progress_data.video_id,
+            video_id=video_id,
             watched_seconds=progress_data.watched_seconds,
             watch_percentage=progress_data.watch_percentage,
             completed=progress_data.completed,
@@ -164,6 +177,13 @@ async def get_dashboard(
         .scalar()
     )
 
+    topics_studied = (
+        db.query(func.count(Video.topic.distinct()))
+        .join(Progress, Progress.video_id == Video.id)
+        .filter(Progress.user_id == user_id)
+        .scalar()
+    )
+
     # 취약 단원 분석
     weak_topics = await recommendation_service.analyze_weak_topics(db, user_id)
 
@@ -181,6 +201,7 @@ async def get_dashboard(
         total_completed=completed_count or 0,
         avg_quiz_score=round(stats.avg_score or 0, 1),
         total_watch_time_minutes=round((stats.total_seconds or 0) / 60, 1),
+        topics_studied=topics_studied or 0,
         weak_topics=[
             WeakTopicResponse(
                 topic=wt["topic"],

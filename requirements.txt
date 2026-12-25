@@ -4,7 +4,6 @@ sqlalchemy==2.0.23
 pydantic==2.5.2
 pydantic-settings==2.1.0
 python-dotenv==1.0.0
-openai==1.6.1
 httpx==0.25.2
 google-api-python-client==2.111.0
 python-jose[cryptography]==3.3.0

@@ -11,6 +11,8 @@ Swagger UI: `http://localhost:8000/docs`
 ### POST /api/chat/
 AI 대화 + 영상 추천
 
+**Header (선택):** `X-OpenAI-Key: sk-...` — 사용자의 OpenAI 키. 저장하지 않습니다.
+
 **Request:**
 ```json
 {
@@ -28,8 +30,8 @@ AI 대화 + 영상 추천
     "reply": "중2 학생이시군요! 일차함수 관련 영상을 추천해 드릴게요.",
     "recommended_videos": [
         {
-            "title": "[EBS 중2] 일차함수 - 기초",
-            "url": "https://www.ebsi.co.kr/...",
+            "title": "[EBS 중2] 일차함수 - 일차함수의 그래프 (기초)",
+            "url": "https://www.youtube.com/results?search_query=...",
             "source": "ebs",
             "topic": "일차함수",
             "difficulty": "easy",
@@ -40,7 +42,9 @@ AI 대화 + 영상 추천
         "grade": "중2",
         "topic": "일차함수",
         "difficulty": "medium"
-    }
+    },
+    "mode": "rules",
+    "notice": ""
 }
 ```
 
@@ -69,7 +73,7 @@ AI 대화 + 영상 추천
 맞춤 추천
 
 ### POST /api/videos/progress
-학습 진도 저장
+학습 진도 저장. `video_id` 대신 `video`(제목, 유튜브 주소 등)를 보낼 수 있습니다. `quiz_score`는 화면의 이해도 표시(100/60/40)입니다.
 
 ### GET /api/videos/dashboard/{user_id}
 학습 대시보드
@@ -88,7 +92,7 @@ AI 대화 + 영상 추천
 재생목록 상세
 
 ### POST /api/playlists/{id}/videos
-영상 추가
+영상 추가. `{"video_id": 1}` 또는 `{"video": {"title": "...", "url": "https://www.youtube.com/..."}}`
 
 ### DELETE /api/playlists/{id}/videos/{video_id}
 영상 제거

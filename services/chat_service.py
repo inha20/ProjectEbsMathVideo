@@ -1,38 +1,59 @@
 """
 chat_service.py - AI 챗봇 서비스
-OpenAI API를 활용하여 학생과의 대화에서 학습 니즈를 파악하고
-영상 추천에 필요한 정보(학년, 단원, 난이도)를 추출한다.
+학생과의 대화에서 학습 니즈(학년, 단원, 난이도)를 파악한다.
+AI 키가 있으면 OpenAI가 답하고, 없거나 호출에 실패하면 정해진 규칙으로 답한다.
+
+AI 키는 사용자가 화면에서 직접 넣는다. 서버는 요청을 처리하는 동안에만 쓰고
+저장하거나 로그에 남기지 않는다.
 """
 
 import json
+import logging
 import re
-from typing import List, Dict, Optional, Tuple
-from openai import OpenAI
+from typing import Dict, List, NamedTuple, Optional, Tuple
+
+import httpx
+
 from config import get_settings
 
 settings = get_settings()
+logger = logging.getLogger("EbsMathVideo.chat")
+
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+# OpenAI 키만 받는다. 다른 회사의 키(sk-ant-...)는 OpenAI로 보내지 않는다.
+OPENAI_KEY_PATTERN = re.compile(r"sk-(?!ant-)[A-Za-z0-9_\-]{16,300}")
+
+JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.DOTALL)
 
 
 # ──────────────────────────────────────
 # 시스템 프롬프트
 # ──────────────────────────────────────
-SYSTEM_PROMPT = """당신은 수학 학습 도우미 AI입니다. 학생과 자연스럽게 대화하면서 다음을 수행합니다:
+SYSTEM_PROMPT = """당신은 중·고등학생의 수학 학습을 돕는 AI입니다. 학생과 자연스럽게 대화하면서 다음을 수행합니다:
 
 1. 학생의 학년(중1~고3)을 파악합니다.
 2. 어려워하는 수학 단원/개념을 파악합니다.
-3. 학생의 수준(기초/보통/심화)을 판단합니다.
-4. 파악된 정보를 바탕으로 적절한 영상을 추천합니다.
+3. 학생의 수준(easy, medium, hard)을 판단합니다.
+4. 수학 질문에는 풀이 과정을 차근차근 설명합니다. 확실하지 않으면 확실하지 않다고 말합니다.
 
 응답 형식:
-- 친절하고 격려하는 톤으로 대화하세요.
-- 정보를 충분히 파악하면, 응답 마지막에 다음 JSON 블록을 포함하세요:
+- 친절하고 격려하는 톤으로, 너무 길지 않게 답하세요.
+- 마크다운 제목, 표, LaTeX 문법은 쓰지 말고 일반 글자로 쓰세요. (예: x^2, √2)
+- 영상 링크를 직접 만들지 마세요. 추천 영상은 화면에 따로 표시됩니다.
+- 학생의 단원을 파악하면 응답 마지막에 다음 형식의 JSON 블록을 붙이세요:
 
 ```json
 {"grade": "중2", "topic": "함수", "subtopic": "일차함수", "difficulty": "medium"}
 ```
 
 - 아직 정보가 부족하면 JSON 없이 추가 질문만 하세요.
-- 수학 관련 질문이 아닌 경우에도 친절하게 대화하되, 자연스럽게 학습 주제로 유도하세요.
+
+안전 수칙:
+- 나이에 맞지 않는 주제는 정중히 거절하고 수학 이야기로 돌아오세요.
+- 이름, 학교, 연락처 같은 개인정보를 묻지 마세요.
+- 학생이 몹시 힘들어하거나 자신을 해치려는 말을 하면, 믿을 수 있는 어른에게 알리고
+  청소년상담 1388 또는 자살예방상담 109에 연락하도록 안내하세요.
 
 [수학 교과 단원 목록]
 중1: 자연수의 성질, 정수와 유리수, 문자와 식, 일차방정식, 좌표평면과 그래프, 기본 도형, 작도와 합동, 평면도형, 입체도형, 통계
@@ -44,41 +65,56 @@ SYSTEM_PROMPT = """당신은 수학 학습 도우미 AI입니다. 학생과 자�
 """
 
 
+GRADES = ("중1", "중2", "중3", "고1", "고2", "고3")
+DIFFICULTIES = {"easy": "easy", "medium": "medium", "hard": "hard", "기초": "easy", "보통": "medium", "심화": "hard"}
+
+
+class ChatResult(NamedTuple):
+    reply: str
+    info: Dict
+    mode: str = "rules"  # "ai" 또는 "rules"
+    notice: str = ""  # AI를 쓰지 못한 이유
+
+
+def is_openai_key(key: str) -> bool:
+    return bool(OPENAI_KEY_PATTERN.fullmatch(key or ""))
+
+
+def _failure_notice(status: int) -> str:
+    if status == 401:
+        return "AI 키가 맞지 않아 규칙 방식으로 답했어요. 왼쪽의 'AI 키'에서 확인해 주세요."
+    if status in (402, 429):
+        return "OpenAI 사용 한도를 넘었거나 잔액이 없어 규칙 방식으로 답했어요."
+    if status in (403, 404):
+        return f"이 키로는 AI 모델({settings.OPENAI_MODEL})을 쓸 수 없어 규칙 방식으로 답했어요."
+    return "AI 서버에서 답을 받지 못해 규칙 방식으로 답했어요."
+
+
 class ChatService:
     """AI 챗봇 서비스 클래스"""
 
-    def __init__(self):
-        self._client = None
-
-    @property
-    def client(self) -> Optional[OpenAI]:
-        """OpenAI 클라이언트 (lazy init)"""
-        if self._client is None and settings.OPENAI_API_KEY:
-            self._client = OpenAI(api_key=settings.OPENAI_API_KEY)
-        return self._client
+    def __init__(self, transport: Optional[httpx.AsyncBaseTransport] = None):
+        self.transport = transport  # 테스트에서 가짜 OpenAI를 끼우는 자리
 
     def extract_learning_info(self, text: str) -> Dict:
         """
-        AI 응답 또는 사용자 메시지에서 학습 정보 JSON을 추출한다.
+        AI 응답 또는 사용자 메시지에서 학습 정보를 추출한다.
         """
-        # JSON 블록 추출 시도
-        json_match = re.search(r'```json\s*(\{.*?\})\s*```', text, re.DOTALL)
-        if json_match:
-            try:
-                return json.loads(json_match.group(1))
-            except json.JSONDecodeError:
-                pass
+        found = self._json_info(text)
+        return found if found else self._heuristic_extract(text)
 
-        # 인라인 JSON 추출 시도
-        json_match = re.search(r'\{[^{}]*"grade"[^{}]*\}', text, re.DOTALL)
-        if json_match:
-            try:
-                return json.loads(json_match.group(0))
-            except json.JSONDecodeError:
-                pass
-
-        # 키워드 기반 휴리스틱 추출
-        return self._heuristic_extract(text)
+    def _json_info(self, text: str) -> Dict:
+        """응답에 붙은 JSON 블록만 읽는다."""
+        match = JSON_BLOCK.search(text) or re.search(r'(\{[^{}]*"grade"[^{}]*\})', text)
+        if not match:
+            return {}
+        try:
+            data = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {k: v for k, v in data.items() if isinstance(v, str) and v}
 
     def _heuristic_extract(self, text: str) -> Dict:
         """키워드 매칭으로 학년/단원/난이도 추출 (fallback)"""
@@ -116,44 +152,87 @@ class ChatService:
 
         return info
 
-    async def chat(self, message: str, history: List[Dict] = None) -> Tuple[str, Dict]:
+    def _normalize(self, info: Dict) -> Dict:
+        """AI가 "중학교 2학년", "보통"처럼 적어도 영상 검색에 쓰는 값으로 맞춘다."""
+        if info.get("grade") and info["grade"] not in GRADES:
+            info["grade"] = self._heuristic_extract(info["grade"]).get("grade", "")
+        if "difficulty" in info:
+            info["difficulty"] = DIFFICULTIES.get(info["difficulty"], "")
+        return {key: value for key, value in info.items() if value}
+
+    def _student_info(self, message: str, history: List[Dict]) -> Dict:
+        """학생이 한 말에서 정보를 찾는다. 단원은 이번 말에서, 학년은 앞의 말에서도 찾는다."""
+        info = self._heuristic_extract(message)
+        if info.get("topic") and "grade" not in info:
+            for past in reversed(history):
+                if past["role"] != "user":
+                    continue
+                grade = self._heuristic_extract(past["content"]).get("grade")
+                if grade:
+                    info["grade"] = grade
+                    break
+        return info
+
+    async def chat(
+        self, message: str, history: Optional[List[Dict]] = None, api_key: str = ""
+    ) -> ChatResult:
         """
-        사용자 메시지에 대해 AI 응답을 생성한다.
-        Returns: (reply_text, extracted_info)
+        사용자 메시지에 대한 답을 만든다.
+        api_key: 사용자가 넣은 OpenAI 키. 없으면 서버 설정값(OPENAI_API_KEY)을 쓴다.
         """
-        if not self.client:
-            # API 키가 없을 때 → 룰 기반 응답
-            return self._fallback_chat(message, history)
+        history = [m for m in (history or []) if m.get("role") in ("user", "assistant")]
+        key = (api_key or "").strip() or settings.OPENAI_API_KEY
+
+        if not key:
+            return self._rules(message, history)
+        if not is_openai_key(key):
+            return self._rules(
+                message, history,
+                "OpenAI 키(sk-로 시작)만 쓸 수 있어 규칙 방식으로 답했어요.",
+            )
 
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-
-        # 이전 대화 이력 추가
-        if history:
-            for msg in history[-settings.MAX_CHAT_HISTORY:]:
-                messages.append({"role": msg["role"], "content": msg["content"]})
-
+        messages += history[-settings.MAX_CHAT_HISTORY:]
         messages.append({"role": "user", "content": message})
 
         try:
-            response = self.client.chat.completions.create(
-                model=settings.OPENAI_MODEL,
-                messages=messages,
-                temperature=0.7,
-                max_tokens=800,
-            )
-            reply = response.choices[0].message.content
-            extracted = self.extract_learning_info(reply)
-            return reply, extracted
+            async with httpx.AsyncClient(timeout=45, transport=self.transport) as client:
+                response = await client.post(
+                    OPENAI_URL,
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "model": settings.OPENAI_MODEL,
+                        "messages": messages,
+                        "reasoning_effort": "low",
+                        "max_completion_tokens": 2000,
+                    },
+                )
+            if response.status_code != 200:
+                # 응답 본문에는 키 일부가 섞일 수 있어 상태 코드만 남긴다.
+                logger.warning("OpenAI 호출 실패: HTTP %s", response.status_code)
+                return self._rules(message, history, _failure_notice(response.status_code))
+            reply = response.json()["choices"][0]["message"]["content"] or ""
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+            logger.warning("OpenAI 호출 실패: %s", type(error).__name__)
+            return self._rules(message, history, _failure_notice(0))
 
-        except Exception as e:
-            # API 에러 시 fallback
-            return self._fallback_chat(message, history)
+        info = self._normalize(self._json_info(reply)) or self._student_info(message, history)
+        reply = JSON_BLOCK.sub("", reply).strip()
+        if not reply:
+            if not info:
+                return self._rules(message, history, _failure_notice(0))
+            reply = "알맞은 영상을 아래에 골라 두었어요."
+        return ChatResult(reply, info, "ai")
+
+    def _rules(self, message: str, history: List[Dict], notice: str = "") -> ChatResult:
+        reply, info = self._fallback_chat(message, history)
+        return ChatResult(reply, info, "rules", notice)
 
     def _fallback_chat(self, message: str, history: List[Dict] = None) -> Tuple[str, Dict]:
         """
-        OpenAI API 없이 동작하는 룰 기반 챗봇 (데모용)
+        AI 없이 동작하는 룰 기반 챗봇
         """
-        extracted = self._heuristic_extract(message)
+        extracted = self._student_info(message, history or [])
 
         if not extracted:
             reply = (
